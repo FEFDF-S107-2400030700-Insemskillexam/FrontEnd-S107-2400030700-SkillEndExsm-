@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Event Portal — Modal Example</title>
+  <style>
+    /* Basic page layout */
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      margin: 0;
+      padding: 24px;
+      background: #f6f7fb;
+      color: #111;
+    }
+
+    h1 { margin: 0 0 16px; font-size: 1.4rem; }
+    .container { max-width: 960px; margin: 0 auto; }
+
+    /* Event grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 6px 18px rgba(18,24,40,0.06);
+      cursor: pointer;
+      transition: transform .12s ease, box-shadow .12s ease;
+    }
+    .card:hover { transform: translateY(-4px); box-shadow: 0 10px 26px rgba(18,24,40,0.09); }
+
+    .card h3 { margin: 0 0 8px; font-size: 1rem; }
+    .card p { margin: 0; color: #555; font-size: .9rem; }
+
+    /* Modal overlay + panel */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(12, 18, 30, 0.45);
+      display: none; /* toggled via JS */
+      align-items: center;
+      justify-content: center;
+      z-index: 1200;
+      padding: 20px;
+    }
+
+    .overlay.show { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 720px;
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 20px 50px rgba(2,8,23,0.35);
+      overflow: hidden;
+      transform: translateY(8px);
+      transition: transform .18s ease, opacity .18s ease;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-header {
+      padding: 18px 20px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-header h2 { margin: 0; font-size: 1.1rem; }
+    .modal-body {
+      padding: 16px 20px;
+      overflow: auto;
+      font-size: .95rem;
+      color: #333;
+    }
+    .modal-footer {
+      padding: 12px 20px;
+      border-top: 1px solid #eee;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .btn {
+      background: #0b74ff;
+      color: white;
+      border: none;
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn.ghost {
+      background: transparent;
+      color: #333;
+      border: 1px solid #ddd;
+    }
+
+    .meta { color: #666; font-size: .85rem; margin-top: 8px; }
+
+    /* small screen tweaks */
+    @media (max-width: 480px) {
+      .modal { border-radius: 10px; }
+      .modal-body { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Upcoming Events</h1>
+    <div class="grid" id="eventsGrid">
+      <!-- Cards inserted by JS -->
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="overlay" id="overlay" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal" role="document" aria-labelledby="modalTitle" tabindex="-1">
+      <div class="modal-header">
+        <h2 id="modalTitle">Event Title</h2>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn ghost" id="closeBtn">Close</button>
+        </div>
+      </div>
+      <div class="modal-body" id="modalBody">
+        <p id="modalDescription">Event description goes here.</p>
+        <p class="meta" id="modalMeta"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn ghost" id="closeFooterBtn">Close</button>
+        <button class="btn" id="actionBtn">Register</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Example event data
+    const events = [
+      {
+        id: 'e1',
+        title: 'Design Systems 101',
+        date: '2025-05-08',
+        time: '10:00 AM - 12:00 PM',
+        location: 'Room A / Online',
+        description: 'Introductory workshop covering tokens, components, and design tokens. Bring your laptop.'
+      },
+      {
+        id: 'e2',
+        title: 'Frontend Performance Clinic',
+        date: '2025-05-12',
+        time: '2:00 PM - 4:00 PM',
+        location: 'Conference Hall B',
+        description: 'Hands-on session to analyze performance bottlenecks and learn optimization techniques.'
+      },
+      {
+        id: 'e3',
+        title: 'Community Networking Night',
+        date: '2025-05-20',
+        time: '6:30 PM - 9:00 PM',
+        location: 'Cafeteria',
+        description: 'Casual meetup with light refreshments. Meet other developers and designers in the area.'
+      }
+    ];
+
+    // State: which event is open (null if none)
+    let openEventId = null;
+
+    const grid = document.getElementById('eventsGrid');
+    const overlay = document.getElementById('overlay');
+    const modal = overlay.querySelector('.modal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalDescription = document.getElementById('modalDescription');
+    const modalMeta = document.getElementById('modalMeta');
+    const closeBtn = document.getElementById('closeBtn');
+    const closeFooterBtn = document.getElementById('closeFooterBtn');
+    const actionBtn = document.getElementById('actionBtn');
+
+    // Render event cards
+    function renderCards() {
+      grid.innerHTML = '';
+      events.forEach(ev => {
+        const card = document.createElement('button');
+        card.className = 'card';
+        card.type = 'button';
+        card.setAttribute('aria-haspopup', 'dialog');
+        card.innerHTML = `
+          <div>
+            <h3>${escapeHtml(ev.title)}</h3>
+            <p class="meta">${ev.date} • ${ev.time}</p>
+            <p class="meta">${escapeHtml(ev.location)}</p>
+          </div>
+        `;
+        card.addEventListener('click', () => openModal(ev.id));
+        grid.appendChild(card);
+      });
+    }
+
+    // Open modal for event id
+    function openModal(id) {
+      const ev = events.find(e => e.id === id);
+      if (!ev) return;
+      openEventId = id;
+      modalTitle.textContent = ev.title;
+      modalDescription.textContent = ev.description;
+      modalMeta.textContent = `${ev.date} • ${ev.time} • ${ev.location}`;
+      overlay.classList.add('show');
+      overlay.setAttribute('aria-hidden', 'false');
+
+      // Focus management
+      modal.focus();
+    }
+
+    // Close modal
+    function closeModal() {
+      openEventId = null;
+      overlay.classList.remove('show');
+      overlay.setAttribute('aria-hidden', 'true');
+    }
+
+    // Click overlay (outside modal) to close
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeModal();
+    });
+
+    // Close buttons
+    closeBtn.addEventListener('click', closeModal);
+    closeFooterBtn.addEventListener('click', closeModal);
+
+    // Register / action button example
+    actionBtn.addEventListener('click', () => {
+      if (!openEventId) return;
+      const ev = events.find(e => e.id === openEventId);
+      alert('You registered for: ' + ev.title);
+      closeModal();
+    });
+
+    // Close with ESC
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && openEventId) closeModal();
+    });
+
+    // Basic HTML escaping
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Initialize
+    renderCards();
+  </script>
+</body>
+</html>
